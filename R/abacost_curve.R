@@ -17,8 +17,8 @@
 #' @param color_theme Color palette for legend categories: \code{"rainbow"}, \code{"viridis"}, \code{"turbo"}, or \code{"cool"}. Default is \code{"rainbow"}.
 #' @param y_scale Scaling mode for the Y-axis: \code{"logarithmic"}, \code{"linear"}, or \code{"square-root"}. Default is \code{"logarithmic"}.
 #' @param legend_title Title for the legend box. Default is \code{"Legend"}.
-#' @param x_title Title for the X-axis. Default is \code{"Emission (Mg CO2-eq)"}.
-#' @param y_title Title for the Y-axis. Default is \code{"Abatement cost ($/Mg CO2-eq)"}.
+#' @param x_title Title for the X-axis. Default is \code{"Emission (tCO2)"}.
+#' @param y_title Title for the Y-axis. Default is \code{"Abatement cost ($/tCO2)"}.
 #' @param font_size General/base font size for the widget (number in pixels or CSS string e.g. \code{"12px"}). Default is \code{NULL}.
 #' @param axis_title_font_size Font size for both axis titles. Overrides \code{font_size}. Default is \code{NULL}.
 #' @param axis_tick_font_size Font size for both axis tick labels. Overrides \code{font_size}. Default is \code{NULL}.
@@ -64,8 +64,8 @@ abacost_curve <- function(data,
                           color_theme = c("rainbow", "viridis", "turbo", "cool"),
                           y_scale = c("logarithmic", "linear", "square-root"),
                           legend_title = "Legend",
-                          x_title = "Emission (Mg CO2-eq)",
-                          y_title = "Abatement cost ($/Mg CO2-eq)",
+                          x_title = "Emission (tCO2)",
+                          y_title = "Abatement cost ($/tCO2)",
                           font_size = NULL,
                           axis_title_font_size = NULL,
                           axis_tick_font_size = NULL,

@@ -12,9 +12,6 @@ legacy_abacost_curve(
   elementId = NULL
 )
 }
-\arguments{
-\item{elementId}{}
-}
 \description{
 Marginal abatement cost curve (legacy prototype)
 }

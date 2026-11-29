@@ -25,12 +25,15 @@ lc_area_chart <- function(data,
                           height = NULL,
                           elementId = NULL) {
   x <- list(
-    data = jsonlite::toJSON(data, force = TRUE),
-    scenario = jsonlite::toJSON(scenario, force = TRUE),
+    data = data,
+    scenario = scenario,
     selected_iteration = selected_iteration,
     selected_zone = selected_zone,
     show_period_selection = show_period_selection
   )
+  attr(x, "TOJSON_FUNC") <- function(val) {
+    jsonlite::toJSON(val, force = TRUE, auto_unbox = TRUE)
+  }
   htmlwidgets::createWidget(
     name = "lc_area_chart",
     x,

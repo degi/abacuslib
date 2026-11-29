@@ -24,7 +24,44 @@ HTMLWidgets.widget({
     const chartContainer = root.append('div')
       .attr('class', 'abacost-chart')
       .style('width', '100%')
+      .style('height', '100%')
+      .style('display', 'flex')
+      .style('flex-direction', 'column')
+      .style('flex', '1 1 auto')
+      .style('min-height', '0')
       .style('max-width', 'none');
+
+    // Debounced render helper for resize and fullscreen changes
+    let resizeTimer = null;
+    const triggerResize = () => {
+      if (resizeTimer) cancelAnimationFrame(resizeTimer);
+      resizeTimer = requestAnimationFrame(() => {
+        if (curveData && curveData.length) {
+          renderChart();
+        }
+      });
+    };
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          if (entry.contentRect && (entry.contentRect.width > 0 || entry.contentRect.height > 0)) {
+            triggerResize();
+          }
+        }
+      });
+      ro.observe(el);
+    }
+
+    const parentCard = el.closest ? el.closest('.card') : null;
+    if (parentCard) {
+      parentCard.addEventListener('bslib.card', () => {
+        setTimeout(triggerResize, 60);
+        setTimeout(triggerResize, 250);
+      });
+    }
+
+    window.addEventListener('resize', triggerResize);
 
     // Scoped contextual annotation popup menu
     const popupMenu = root.append('div')
@@ -124,8 +161,8 @@ HTMLWidgets.widget({
       const showLegend = currentOptions.show_legend !== undefined ? Boolean(currentOptions.show_legend) : true;
       const legendTitle = currentOptions.legend_title || 'Legend';
       const colorTheme = currentOptions.color_theme || 'rainbow';
-      const xAxisTitle = currentOptions.x_title || 'Emission (Mg CO2-eq)';
-      const yAxisTitle = currentOptions.y_title || 'Abatement cost ($/Mg CO2-eq)';
+      const xAxisTitle = currentOptions.x_title || 'Emission (tCO2)';
+      const yAxisTitle = currentOptions.y_title || 'Abatement cost ($/tCO2)';
 
       /**
        * Normalizes font size values into standard CSS pixel strings.
@@ -158,7 +195,7 @@ HTMLWidgets.widget({
 
       /**
        * Formats emission numeric values with 2 decimal places.
-       * @param {number} val - Emission value in Mg CO2-eq.
+       * @param {number} val - Emission value in tCO2.
        * @returns {string} Formatted number string.
        */
       const formatEmission = (val) => {
@@ -172,7 +209,7 @@ HTMLWidgets.widget({
 
       /**
        * Formats cost numeric values with 2 decimal places.
-       * @param {number} val - Abatement cost in $/Mg CO2-eq.
+       * @param {number} val - Abatement cost in $/tCO2.
        * @returns {string} Formatted number string.
        */
       const formatCost = (val) => {
@@ -231,16 +268,69 @@ HTMLWidgets.widget({
         ? barData2
         : barData2.filter((d) => d.side !== 'negative x');
 
-      // 2. Dimensions & Margins
-      const containerWidth = chartContainer.node() ? chartContainer.node().clientWidth || 1100 : 1100;
+      // 2. Categories, Legend & Dimensions
+      const containerWidth = (chartContainer.node() && chartContainer.node().clientWidth) || el.clientWidth || 1100;
       const chartWidth = Math.max(containerWidth, 600);
-      const chartHeight = Math.max(el.clientHeight, 300);
-      const legendVisible = hasLegendColumn && showLegend;
+      const containerHeight = (chartContainer.node() && chartContainer.node().clientHeight) || el.clientHeight || 560;
+      const chartHeight = Math.max(containerHeight, 300);
+
+      const categories = hasLegendColumn
+        ? Array.from(new Set(curveData.map(d => d.legend))).filter(Boolean).sort((first, second) => {
+          const firstNumber = Number(first);
+          const secondNumber = Number(second);
+          if (Number.isFinite(firstNumber) && Number.isFinite(secondNumber)) {
+            return firstNumber - secondNumber;
+          }
+          return String(first).localeCompare(String(second), undefined, {
+            numeric: true,
+            sensitivity: 'base'
+          });
+        })
+        : [];
+
+      const hasZoneClasses = hasLegendColumn &&
+        categories.some(c => c !== 'All zones' && c !== 'Active Land Covers');
+      const legendVisible = hasZoneClasses && showLegend;
+
+      const parsedLegTextSize = parseFloat(fontSizes.legendText) || 11;
+      const legRowHeight = Math.max(16, Math.round(parsedLegTextSize * 1.5));
+      const availLegendHeight = Math.max(60, chartHeight - 120);
+      const legendRows = Math.max(1, Math.floor(availLegendHeight / legRowHeight));
+      const numLegendCols = legendVisible ? Math.max(1, Math.ceil(categories.length / legendRows)) : 0;
+
+      let legendColumnWidth = 85;
+      let calculatedLegendWidth = 0;
+
+      if (legendVisible && categories.length > 0) {
+        const textMeasureCanvas = document.createElement('canvas').getContext('2d');
+        textMeasureCanvas.font = `${parsedLegTextSize}px system-ui, sans-serif`;
+        let maxLabelWidth = 0;
+        categories.forEach(cat => {
+          const w = textMeasureCanvas.measureText(String(cat)).width;
+          if (w > maxLabelWidth) maxLabelWidth = w;
+        });
+
+        const parsedTitleSize = parseFloat(fontSizes.legendTitle) || 12;
+        textMeasureCanvas.font = `bold ${parsedTitleSize}px system-ui, sans-serif`;
+        const titleWidth = textMeasureCanvas.measureText(String(legendTitle)).width;
+
+        legendColumnWidth = Math.max(65, Math.ceil(maxLabelWidth + 24));
+        const totalColsWidth = numLegendCols * legendColumnWidth;
+        calculatedLegendWidth = Math.max(totalColsWidth, Math.ceil(titleWidth));
+      }
+
+      // Dynamic right margin:
+      // If no legend, tight 45px right margin.
+      // If legend is visible, tightly sized to fit legend classes (calculatedLegendWidth + 25px gap), capped between 70px and 240px.
+      const dynamicRightMargin = legendVisible
+        ? Math.max(70, Math.min(240, calculatedLegendWidth + 25))
+        : 45;
+
       const xTitleSize = parseFloat(fontSizes.xTitle) || 12;
       const xTickSize = parseFloat(fontSizes.xTick) || 10;
       const margin = {
         top: 60,
-        right: legendVisible ? 220 : 100,
+        right: dynamicRightMargin,
         bottom: Math.max(50, Math.round(28 + xTickSize + xTitleSize)),
         left: 60
       };
@@ -310,20 +400,6 @@ HTMLWidgets.widget({
           .sort((a, b) => a - b)
         : yScale.ticks(6);
 
-      const categories = hasLegendColumn
-        ? Array.from(new Set(curveData.map(d => d.legend))).sort((first, second) => {
-          const firstNumber = Number(first);
-          const secondNumber = Number(second);
-          if (Number.isFinite(firstNumber) && Number.isFinite(secondNumber)) {
-            return firstNumber - secondNumber;
-          }
-          return String(first).localeCompare(String(second), undefined, {
-            numeric: true,
-            sensitivity: 'base'
-          });
-        })
-        : [];
-
       const colorInterpolator = {
         rainbow: d3.interpolateRainbow,
         viridis: d3.interpolateViridis,
@@ -342,17 +418,13 @@ HTMLWidgets.widget({
 
       const legend = svg.append('g')
         .attr('class', 'chart-legend')
-        .attr('transform', `translate(${chartWidth - margin.right + 20},${margin.top})`);
+        .attr('transform', `translate(${chartWidth - margin.right + 15},${margin.top})`);
       legend.append('text')
         .attr('class', 'legend-title')
         .attr('font-weight', 'bold')
         .style('font-size', fontSizes.legendTitle)
         .text(legendTitle);
 
-      const parsedLegTextSize = parseFloat(fontSizes.legendText) || 11;
-      const legRowHeight = Math.max(16, Math.round(parsedLegTextSize * 1.5));
-      const legendRows = Math.max(1, Math.floor((chartHeight - margin.top - margin.bottom - 20) / legRowHeight));
-      const legendColumnWidth = 90;
       const legendItems = legend.selectAll('g')
         .data(categories)
         .join('g')
@@ -493,14 +565,14 @@ HTMLWidgets.widget({
         referenceResult.append('tspan')
           .attr('x', rightX)
           .attr('dy', 0)
-          .text('Cost threshold ($/Mg CO2-eq): ');
+          .text('Cost threshold ($/tCO2): ');
         referenceResult.append('tspan')
           .attr('font-weight', 'bold')
           .text(d3.format('.4~g')(refVal));
         referenceResult.append('tspan')
           .attr('x', rightX)
           .attr('dy', lineSpacing)
-          .text('Avoidable emission (Mg CO2-eq): ');
+          .text('Avoidable emission (tCO2): ');
         referenceResult.append('tspan')
           .attr('font-weight', 'bold')
           .text(formatEmission(Math.max(rightmostBar.x0, rightmostBar.x1)));
@@ -520,8 +592,8 @@ HTMLWidgets.widget({
             .attr('width', bbox.width + padX * 2)
             .attr('height', bbox.height + padY * 2);
         } else {
-          const line1 = `Cost threshold ($/Mg CO2-eq): ${d3.format('.4~g')(refVal)}`;
-          const line2 = `Avoidable emission (Mg CO2-eq): ${formatEmission(Math.max(rightmostBar.x0, rightmostBar.x1))}`;
+          const line1 = `Cost threshold ($/tCO2): ${d3.format('.4~g')(refVal)}`;
+          const line2 = `Avoidable emission (tCO2): ${formatEmission(Math.max(rightmostBar.x0, rightmostBar.x1))}`;
           const canvas = document.createElement('canvas');
           const ctx = canvas.getContext('2d');
           ctx.font = `${parsedRefSize}px system-ui, sans-serif`;
@@ -788,11 +860,15 @@ HTMLWidgets.widget({
         const barX = xScale((selectedBar.x0 + selectedBar.x1) / 2);
         const barY = yScale(selectedBar.y);
         const description = [
-          { text: `${selectedBar.label}` },
-          { text: `${legendTitle}: ${selectedBar.legend}` },
-          { label: 'Emission (Mg CO2-eq)', value: formatEmission(selectedBar.x) },
-          { label: 'Cost ($/Mg CO2-eq)', value: formatCost(selectedBar.y) }
+          { text: `${selectedBar.label}` }
         ];
+        if (hasZoneClasses && selectedBar.legend && selectedBar.legend !== 'All zones' && selectedBar.legend !== 'Active Land Covers') {
+          description.push({ text: `${legendTitle}: ${selectedBar.legend}` });
+        }
+        description.push(
+          { label: xAxisTitle, value: formatEmission(selectedBar.x) },
+          { label: yAxisTitle, value: formatCost(selectedBar.y) }
+        );
 
         const annotFontSize = parseFloat(fontSizes.annotation) || 12;
         const annotLineHeight = Math.max(16, Math.round(annotFontSize * 1.5));
@@ -998,7 +1074,7 @@ HTMLWidgets.widget({
           .attr('height', d => Math.abs(yScale(d.y) - yScale(0)))
           .attr('fill', d => {
             if (defaultBarColor) return defaultBarColor;
-            return (hasLegendColumn && colorScale && colorScale(d.legend)) ? colorScale(d.legend) : singleColor;
+            return (hasZoneClasses && colorScale && colorScale(d.legend)) ? colorScale(d.legend) : singleColor;
           })
           .on('click', (event, d) => {
             event.stopPropagation();
@@ -1017,11 +1093,15 @@ HTMLWidgets.widget({
             const parsedTipSize = parseFloat(fontSizes.tooltip) || 12;
             const tipTitleSize = Math.round(parsedTipSize * 1.1);
             const popupLines = [
-              `<div style="font-weight: 700; font-size: ${tipTitleSize}px; margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.25); padding-bottom: 2px;">${d.label}</div>`,
-              `<div>${legendTitle}: <b>${d.legend}</b></div>`,
-              `<div>Emission (Mg CO2-eq): <b>${formatEmission(d.x)}</b></div>`,
-              `<div>Cost ($/Mg CO2-eq): <b>${formatCost(d.y)}</b></div>`
+              `<div style="font-weight: 700; font-size: ${tipTitleSize}px; margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.25); padding-bottom: 2px;">${d.label}</div>`
             ];
+            if (hasZoneClasses && d.legend && d.legend !== 'All zones' && d.legend !== 'Active Land Covers') {
+              popupLines.push(`<div>${legendTitle}: <b>${d.legend}</b></div>`);
+            }
+            popupLines.push(
+              `<div>${xAxisTitle}: <b>${formatEmission(d.x)}</b></div>`,
+              `<div>${yAxisTitle}: <b>${formatCost(d.y)}</b></div>`
+            );
             tooltip
               .style('display', 'block')
               .style('background', 'rgba(15, 23, 42, 0.92)')
@@ -1137,8 +1217,8 @@ HTMLWidgets.widget({
           color_theme: 'rainbow',
           y_scale: 'logarithmic',
           legend_title: 'Legend',
-          x_title: 'Emission (Mg CO2-eq)',
-          y_title: 'Abatement cost ($/Mg CO2-eq)',
+          x_title: 'Emission (tCO2)',
+          y_title: 'Abatement cost ($/tCO2)',
           font_size: null,
           x_title_font_size: null,
           y_title_font_size: null,
@@ -1167,9 +1247,7 @@ HTMLWidgets.widget({
        * @param {number} newHeight - New container height.
        */
       resize: function(newWidth, newHeight) {
-        if (curveData && curveData.length) {
-          renderChart();
-        }
+        triggerResize();
       }
     };
   }

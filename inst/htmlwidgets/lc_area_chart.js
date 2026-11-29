@@ -59,6 +59,50 @@ HTMLWidgets.widget({
           updateValue,
           currentHeight
         );
+
+        // Expose in-place view updater so Shiny custom messages can switch
+        // period/zone without triggering a full R re-render.
+        el._abacus_set_view = function(iteration, zone) {
+          if (!currentParams) return;
+          const iter = (typeof iteration !== "undefined" && iteration !== null) ? Number(iteration) : currentParams.selected_iteration;
+          const zn   = (typeof zone !== "undefined" && zone !== null)      ? Number(zone)      : currentParams.selected_zone;
+
+          const zone_changed = zn !== currentParams.selected_zone;
+          currentParams.selected_iteration = iter;
+          currentParams.selected_zone = zn;
+
+          // If zone didn't change and in-place period selector is available, update instantly!
+          if (!zone_changed && el._abacus_set_period) {
+            el._abacus_set_period(iter);
+            return;
+          }
+
+          const d = typeof currentParams.data === "string"
+            ? JSON.parse(currentParams.data)
+            : currentParams.data;
+          const sc = typeof currentParams.scenario === "string"
+            ? JSON.parse(currentParams.scenario)
+            : currentParams.scenario;
+          el.innerHTML = "";
+          render_lc_area_chart(
+            el, d, sc, iter, zn,
+            currentParams.show_period_selection,
+            el.clientWidth || currentWidth,
+            updateValue,
+            el.clientHeight || currentHeight
+          );
+        };
+
+        // Register custom message handler once per element (Shiny mode only)
+        if (HTMLWidgets.shinyMode) {
+          if (!window._abacus_lc_msg_registered) window._abacus_lc_msg_registered = {};
+          if (!window._abacus_lc_msg_registered[el.id]) {
+            window._abacus_lc_msg_registered[el.id] = true;
+            Shiny.addCustomMessageHandler("set_view_" + el.id, function(msg) {
+              if (el._abacus_set_view) el._abacus_set_view(msg.iteration, msg.zone);
+            });
+          }
+        }
       },
 
       /**

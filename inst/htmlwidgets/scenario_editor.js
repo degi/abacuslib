@@ -99,6 +99,12 @@ HTMLWidgets.widget({
           el.appendChild(chart);
 
           // Initialize and render the conversion editor and matrix / bar views
+          const sc_key = String((params.scenario ? (params.scenario.id || params.scenario.label || "1") : "1"));
+          const is_first_mount = !el._last_scenario_key || el._last_scenario_key !== sc_key;
+          if (is_first_mount) {
+            el._last_scenario_key = sc_key;
+          }
+
           show_lc_conversion(
             chart,
             baseline_projection,
@@ -110,8 +116,16 @@ HTMLWidgets.widget({
             params.selected_lc,
             el.clientWidth || width || 700,
             _view_mode,
-            is_editable
+            is_editable,
+            is_first_mount
           );
+
+          el._abacus_set_view = function(iteration, zone) {
+            var chartEl = document.getElementById(chart_id) || chart;
+            if (chartEl && chartEl._abacus_set_view) {
+              chartEl._abacus_set_view(iteration, zone);
+            }
+          };
 
           // Register a Shiny custom message handler (once per widget instance)
           if (is_editable) {
@@ -129,6 +143,21 @@ HTMLWidgets.widget({
                       chartEl._abacus_open_edit(msg.lc1_id);
                     }
                   }, 200);
+                }
+              );
+              // In-place period/zone switcher — avoids full R re-render on sel_iteration / sel_zone change
+              Shiny.addCustomMessageHandler(
+                "set_view_" + elementId,
+                function (msg) {
+                  var targetEl = document.getElementById(elementId) || el;
+                  if (targetEl && targetEl._abacus_set_view) {
+                    targetEl._abacus_set_view(msg.iteration, msg.zone);
+                  } else {
+                    var chartEl = document.getElementById(chart_id) || chart;
+                    if (chartEl && chartEl._abacus_set_view) {
+                      chartEl._abacus_set_view(msg.iteration, msg.zone);
+                    }
+                  }
                 }
               );
             }

@@ -107,56 +107,64 @@ function ensure_baseline_supports_scenario(baseline, scenario) {
   if (!baseline.area) baseline.area = [];
   if (!scenario || !Array.isArray(scenario) || scenario.length === 0) return;
 
+  const base_zones = Array.from(new Set(baseline.tpm.map((d) => d.zone_id)));
+
   scenario.forEach((sc) => {
-    // 1. Ensure the transition exists in baseline.tpm (r = 0 default)
-    const exists = baseline.tpm.some(
-      (d) => d.zone_id == sc.zone_id && d.lc1_id == sc.lc1_id && d.lc2_id == sc.lc2_id
-    );
-    if (!exists) {
-      baseline.tpm.push({
-        zone_id: sc.zone_id,
-        lc1_id: sc.lc1_id,
-        lc2_id: sc.lc2_id,
-        r: 0,
-      });
-    }
+    const target_zones = (sc.zone_id === 0 && base_zones.length > 0 && !base_zones.includes(0))
+      ? base_zones
+      : [sc.zone_id];
 
-    // 2. Ensure destination lc2_id has a persistent self-transition in baseline.tpm so converted area persists
-    const has_dest_out = baseline.tpm.some(
-      (d) => d.zone_id == sc.zone_id && d.lc1_id == sc.lc2_id
-    );
-    if (!has_dest_out) {
-      baseline.tpm.push({
-        zone_id: sc.zone_id,
-        lc1_id: sc.lc2_id,
-        lc2_id: sc.lc2_id,
-        r: 1,
-      });
-    }
+    target_zones.forEach((zid) => {
+      // 1. Ensure the transition exists in baseline.tpm (r = 0 default)
+      const exists = baseline.tpm.some(
+        (d) => d.zone_id == zid && d.lc1_id == sc.lc1_id && d.lc2_id == sc.lc2_id
+      );
+      if (!exists) {
+        baseline.tpm.push({
+          zone_id: zid,
+          lc1_id: sc.lc1_id,
+          lc2_id: sc.lc2_id,
+          r: 0,
+        });
+      }
 
-    // 3. Ensure destination lc2_id exists in baseline.area (initial area 0 if not present)
-    const has_dest_area = baseline.area.some(
-      (d) => d.zone_id == sc.zone_id && d.lc1_id == sc.lc2_id
-    );
-    if (!has_dest_area) {
-      baseline.area.push({
-        zone_id: sc.zone_id,
-        lc1_id: sc.lc2_id,
-        area: 0,
-      });
-    }
+      // 2. Ensure destination lc2_id has a persistent self-transition in baseline.tpm so converted area persists
+      const has_dest_out = baseline.tpm.some(
+        (d) => d.zone_id == zid && d.lc1_id == sc.lc2_id
+      );
+      if (!has_dest_out) {
+        baseline.tpm.push({
+          zone_id: zid,
+          lc1_id: sc.lc2_id,
+          lc2_id: sc.lc2_id,
+          r: 1,
+        });
+      }
 
-    // 4. Ensure source lc1_id exists in baseline.area (initial area 0 if not present)
-    const has_src_area = baseline.area.some(
-      (d) => d.zone_id == sc.zone_id && d.lc1_id == sc.lc1_id
-    );
-    if (!has_src_area) {
-      baseline.area.push({
-        zone_id: sc.zone_id,
-        lc1_id: sc.lc1_id,
-        area: 0,
-      });
-    }
+      // 3. Ensure destination lc2_id exists in baseline.area (initial area 0 if not present)
+      const has_dest_area = baseline.area.some(
+        (d) => d.zone_id == zid && d.lc1_id == sc.lc2_id
+      );
+      if (!has_dest_area) {
+        baseline.area.push({
+          zone_id: zid,
+          lc1_id: sc.lc2_id,
+          area: 0,
+        });
+      }
+
+      // 4. Ensure source lc1_id exists in baseline.area (initial area 0 if not present)
+      const has_src_area = baseline.area.some(
+        (d) => d.zone_id == zid && d.lc1_id == sc.lc1_id
+      );
+      if (!has_src_area) {
+        baseline.area.push({
+          zone_id: zid,
+          lc1_id: sc.lc1_id,
+          area: 0,
+        });
+      }
+    });
   });
 }
 
@@ -179,81 +187,91 @@ function iterate_projection(baseline, scenario = null, n = 1) {
     b_area = temp_b.area;
   }
 
+  // Pre-index scenario overrides for fast O(1) lookup
+  const sc_map = new Map();
+  if (scenario && Array.isArray(scenario) && scenario.length > 0) {
+    for (let k = 0; k < scenario.length; k++) {
+      const d = scenario[k];
+      const key = d.zone_id + "_" + d.lc1_id + "_" + d.lc2_id;
+      let list = sc_map.get(key);
+      if (!list) {
+        list = [];
+        sc_map.set(key, list);
+      }
+      list.push(d);
+    }
+  }
+
+  function get_sc_r(def_r, iteration, zone_id, lc1_id, lc2_id) {
+    if (sc_map.size === 0) return def_r;
+    let key = zone_id + "_" + lc1_id + "_" + lc2_id;
+    let list = sc_map.get(key);
+    if (!list || list.length === 0) {
+      key = "0_" + lc1_id + "_" + lc2_id;
+      list = sc_map.get(key);
+    }
+    if (!list || list.length === 0) return def_r;
+    let best = null;
+    for (let k = 0; k < list.length; k++) {
+      const d = list[k];
+      if (d.iteration <= iteration) {
+        if (!best || d.iteration > best.iteration) {
+          best = d;
+        }
+      }
+    }
+    return best ? best.r : def_r;
+  }
+
   let lc_area = b_area.map((d) => ({ iteration: 0, ...d }));
   let lc_sum_arr = lc_area;
   let lc_arr = null;
 
-  /**
-   * Retrieves the scenario transition rate (r) applicable for a given step, falling back to default.
-   * @param {number} def_r - Default baseline transition rate.
-   * @param {number} [iteration=0] - Current projection iteration step.
-   * @param {number} [zone_id=0] - Zone identifier.
-   * @param {number} [lc1_id=0] - Source land cover ID.
-   * @param {number} [lc2_id=0] - Destination land cover ID.
-   * @returns {number} The applicable transition rate.
-   */
-  function get_sc_r(def_r, iteration = 0, zone_id = 0, lc1_id = 0, lc2_id = 0) {
-    if (scenario == null) return def_r;
-    if (!Array.isArray(scenario)) return def_r;
-    //find the r scenario from the earlier iteration
-    const sc = scenario.filter(
-      (d) =>
-        d.iteration <= iteration &&
-        d.zone_id == zone_id &&
-        d.lc1_id == lc1_id &&
-        d.lc2_id == lc2_id
-    );
-    if (typeof sc == "undefined") return def_r;
-    if (sc.length == 0) return def_r;
-    if (sc.length > 1) {
-      //apply r on the latest iteration
-      sc.sort((a, b) => b.iteration - a.iteration);
-    }
-    return sc[0].r;
-  }
-
-  /**
-   * Looks up the initial or current area for a given zone and source land cover.
-   * @param {number} zone_id - Zone identifier.
-   * @param {number} lc1_id - Source land cover ID.
-   * @returns {number} Area in hectares, or 0 if not found.
-   */
-  function get_area(zone_id, lc1_id) {
-    const a = lc_area.find((f) => f.zone_id == zone_id && f.lc1_id == lc1_id);
-    if (typeof a == "undefined") return 0;
-    return a.area;
-  }
-
   for (let i = 0; i < n + 1; ++i) {
-    let a_data = b_tpm.map((e) => {
+    // Fast O(1) area lookup map for current iteration
+    const area_map = new Map();
+    for (let k = 0; k < lc_area.length; k++) {
+      const row = lc_area[k];
+      area_map.set(row.zone_id + "_" + row.lc1_id, row.area);
+    }
+
+    // Direct aggregation map for next iteration sums: key = "zone_id_lc2_id" -> sum area
+    const next_sum_map = new Map();
+
+    const a_data = new Array(b_tpm.length);
+    for (let k = 0; k < b_tpm.length; k++) {
+      const e = b_tpm[k];
       const r = get_sc_r(e.r, i, e.zone_id, e.lc1_id, e.lc2_id);
-      return {
+      const src_area = area_map.get(e.zone_id + "_" + e.lc1_id) || 0;
+      const calc_area = src_area * r;
+      a_data[k] = {
         iteration: i,
         zone_id: e.zone_id,
         lc1_id: e.lc1_id,
         lc2_id: e.lc2_id,
         r: r,
-        area:
-          get_area(e.zone_id, e.lc1_id) * r,
+        area: calc_area,
       };
-    });
+      const dest_key = e.zone_id + "_" + e.lc2_id;
+      next_sum_map.set(dest_key, (next_sum_map.get(dest_key) || 0) + calc_area);
+    }
+
     lc_arr = lc_arr == null ? a_data : [...lc_arr, ...a_data];
-    let sum_area = d3.rollups(
-      a_data,
-      (v) => d3.sum(v, (d) => d.area),
-      (d) => d.zone_id,
-      (d) => d.lc2_id
-    );
-    lc_area = sum_area
-      .map((d) =>
-        d[1].map((e) => ({
-          iteration: i + 1,
-          zone_id: d[0],
-          lc1_id: e[0],
-          area: validate_area(e[1]),
-        }))
-      )
-      .flat(1);
+
+    const next_lc_area = [];
+    next_sum_map.forEach((total_area, dest_key) => {
+      const idx_sep = dest_key.indexOf("_");
+      const zid = Number(dest_key.slice(0, idx_sep));
+      const lcid = Number(dest_key.slice(idx_sep + 1));
+      next_lc_area.push({
+        iteration: i + 1,
+        zone_id: zid,
+        lc1_id: lcid,
+        area: validate_area(total_area),
+      });
+    });
+
+    lc_area = next_lc_area;
     lc_sum_arr = [...lc_sum_arr, ...lc_area];
   }
   return { lc_area: lc_arr, lc_sum_area: lc_sum_arr };
@@ -275,62 +293,68 @@ function get_carbon_emission(
   period = 0,
   abacus_data = null
 ) {
-  /**
-   * Retrieves carbon stock value for a specific land cover, zone, and iteration.
-   * @param {number} lc_id - Land cover ID.
-   * @param {number} [zone_id=0] - Zone ID.
-   * @param {number} [iteration=0] - Iteration step.
-   * @returns {number} Carbon stock in Mg C/ha.
-   */
-  function get_c(lc_id, zone_id = 0, iteration = 0) {
-    let cr = carbonstock.find(
-      (d) =>
-        d.lc_id == lc_id &&
-        (typeof d.zone_id === "undefined" || d.zone_id == zone_id || d.zone_id == 0) &&
-        (typeof d.iteration_id === "undefined" || d.iteration_id == iteration || d.iteration_id == 0)
-    );
-
-    if (typeof cr !== "undefined" && typeof cr.c !== "undefined" && cr.c !== null) return cr.c;
-    if (abacus_data && abacus_data.carbonstock) {
-      let cb = abacus_data.carbonstock.find((d) => d.lc_id == lc_id && d.scenario_id == 0);
-      if (cb && typeof cb.c !== "undefined" && cb.c !== null) return cb.c;
+  // Pre-index carbon stocks for fast O(1) lookup
+  const c_map = new Map();
+  if (Array.isArray(carbonstock)) {
+    for (let k = 0; k < carbonstock.length; k++) {
+      const d = carbonstock[k];
+      if (typeof d.c !== "undefined" && d.c !== null) {
+        c_map.set(d.lc_id + "_" + (d.zone_id || 0) + "_" + (d.iteration_id || 0), d.c);
+        if (!c_map.has(d.lc_id + "_0_0")) {
+          c_map.set(d.lc_id + "_0_0", d.c);
+        }
+      }
     }
-    return 0;
+  }
+  if (abacus_data && Array.isArray(abacus_data.carbonstock)) {
+    for (let k = 0; k < abacus_data.carbonstock.length; k++) {
+      const d = abacus_data.carbonstock[k];
+      if (d.scenario_id == 0 && typeof d.c !== "undefined" && d.c !== null) {
+        if (!c_map.has(d.lc_id + "_0_0")) {
+          c_map.set(d.lc_id + "_0_0", d.c);
+        }
+      }
+    }
   }
 
-  /**
-   * Retrieves other annual emission factors (e.g. peat drainage, non-CO2 gases).
-   * @param {number} lc_id - Land cover ID.
-   * @param {number} [zone_id=0] - Zone ID.
-   * @param {number} [iteration=0] - Iteration step.
-   * @returns {number} Annual other emissions in Mg CO2-eq/ha/yr.
-   */
-  function get_other_e(lc_id, zone_id = 0, iteration = 0) {
-    if (!other_factor) return 0;
-    let cr;
-    if (zone_id) {
-      cr = other_factor.find((d) => d.lc_id == lc_id && d.zone_id == zone_id);
-    } else {
-      cr = other_factor.find((d) => d.lc_id == lc_id);
-    }
+  function get_c(lc_id, zone_id = 0, iteration = 0) {
+    const val = c_map.get(lc_id + "_" + zone_id + "_" + iteration);
+    if (typeof val !== "undefined") return val;
+    const val_def = c_map.get(lc_id + "_0_0");
+    return typeof val_def !== "undefined" ? val_def : 0;
+  }
 
-    if (typeof cr == "undefined") return 0;
-    return cr.efactor * period;
+  // Pre-index other factors for fast O(1) lookup
+  const other_map = new Map();
+  if (Array.isArray(other_factor)) {
+    for (let k = 0; k < other_factor.length; k++) {
+      const d = other_factor[k];
+      other_map.set(d.lc_id + "_" + (d.zone_id || 0), d.efactor * period);
+    }
+  }
+
+  function get_other_e(lc_id, zone_id = 0) {
+    if (other_map.size === 0) return 0;
+    const val = other_map.get(lc_id + "_" + zone_id);
+    if (typeof val !== "undefined") return val;
+    const val_def = other_map.get(lc_id + "_0");
+    return typeof val_def !== "undefined" ? val_def : 0;
   }
 
   let lc_area = projection_data.lc_area;
-  const lc_e = lc_area.map((d) => ({
-    ...d,
-    emission: ((get_c(d.lc1_id) - get_c(d.lc2_id)) * d.area * 44) / 12,
-    emission_other:
-      ((get_other_e(d.lc1_id) + get_other_e(d.lc2_id)) * d.area) / 2,
-  }));
+  const lc_e = new Array(lc_area.length);
+  for (let k = 0; k < lc_area.length; k++) {
+    const d = lc_area[k];
+    lc_e[k] = {
+      ...d,
+      emission: ((get_c(d.lc1_id, d.zone_id, d.iteration) - get_c(d.lc2_id, d.zone_id, d.iteration)) * d.area * 44) / 12,
+      emission_other: ((get_other_e(d.lc1_id, d.zone_id) + get_other_e(d.lc2_id, d.zone_id)) * d.area) / 2,
+    };
+  }
 
   const zone_e_sum = d3.rollups(
     lc_e,
-    //TODO: to be check, addition of e-other
     (v) => d3.sum(v, (d) => d.emission + d.emission_other),
-
     (d) => d.zone_id,
     (d) => d.iteration
   );
@@ -417,7 +441,7 @@ function date_diff_year(d1, d2) {
   d1 = parseDate(d1);
   d2 = parseDate(d2);
   let weeks = Math.round((d2 - d1) / (7 * 24 * 60 * 60 * 1000));
-  let yrs = weeks / 52.25;
+  let yrs = Math.round(weeks / 52.25);
   return isNaN(yrs) || yrs <= 0 ? 1 : yrs;
 }
 
@@ -447,7 +471,8 @@ function show_lc_conversion(
   selected_lc = 0,
   width = 700,
   initial_view_mode = "bar",
-  editable = true
+  editable = true,
+  is_first_mount = true
 ) {
   var n_iteration = baseline_projection.iteration;
 
@@ -479,7 +504,11 @@ function show_lc_conversion(
   }
 
   if (selected_zone !== null && typeof selected_zone !== "undefined" && !Number.isNaN(Number(selected_zone))) {
-    edited_zone_id = Number(selected_zone);
+    let z = Number(selected_zone);
+    if (z === 0 && abacus_data.zone && abacus_data.zone.length > 0) {
+      z = abacus_data.zone[0].zone_id;
+    }
+    edited_zone_id = z;
   }
 
   if (selected_lc) {
@@ -540,6 +569,19 @@ function show_lc_conversion(
   }
   const div_prefix = is_node ? (id_div.id || "luchart") : id_div;
   h.selectAll("*").remove();
+
+  const progress_bar = h.append("div")
+    .attr("class", "lc-chart-progressbar")
+    .style("position", "absolute")
+    .style("top", "0")
+    .style("left", "0")
+    .style("height", "3px")
+    .style("width", "0%")
+    .style("background-color", "#540b0e")
+    .style("z-index", "1000")
+    .style("opacity", "0")
+    .style("transition", "width 0.15s ease, opacity 0.2s ease")
+    .style("pointer-events", "none");
 
   // View mode toggle (bar chart / matrix)
   let view_mode = initial_view_mode;
@@ -635,15 +677,48 @@ function show_lc_conversion(
     scenario.new_lc_id = [];
   }
 
-  trigger_scenario_update();
+  compute_projection_and_emission();
 
+  // Expose an in-place view updater on the container element so that Shiny
+  // custom messages can switch period/zone WITHOUT triggering a full R re-render.
+  container_node._abacus_set_view = function(iteration, zone) {
+    if (typeof iteration !== "undefined" && iteration !== null && !Number.isNaN(Number(iteration))) {
+      edited_period_id = Number(iteration);
+    }
+    if (typeof zone !== "undefined" && zone !== null && !Number.isNaN(Number(zone))) {
+      let z = Number(zone);
+      if (z === 0 && abacus_data.zone && abacus_data.zone.length > 0) {
+        z = abacus_data.zone[0].zone_id;
+      }
+      edited_zone_id = z;
+    }
+    progress_bar.style("opacity", "1").style("width", "35%");
+    setTimeout(() => {
+      progress_bar.style("width", "80%");
+      update_chart();
+      progress_bar.style("width", "100%");
+      setTimeout(() => {
+        progress_bar.style("opacity", "0");
+        setTimeout(() => {
+          progress_bar.style("width", "0%");
+        }, 200);
+      }, 150);
+    }, 10);
+  };
 
   /**
    * Refreshes active visual views (bar chart or matrix table) based on current selections.
    * @param {boolean} [update_all=true] - Whether to re-render all dependent sub-charts.
    */
   function update_chart(update_all = true) {
-    const zone_id = edited_zone_id;
+    let zone_id = edited_zone_id;
+    if (abacus_data.zone && abacus_data.zone.length > 0) {
+      const zone_exists = abacus_data.zone.some((z) => z.zone_id == zone_id);
+      if (!zone_exists) {
+        zone_id = abacus_data.zone[0].zone_id;
+        edited_zone_id = zone_id;
+      }
+    }
     edited_lc1_id_list = [];
     let edited_conversions = [];
     let locked_scenario_items = [];
@@ -1013,13 +1088,16 @@ function show_lc_conversion(
   }
 
   /**
-   * Recomputes projection and emissions from updated scenario TPM and notifies Shiny.
+   * Computes projection and emissions from baseline/scenario.
    */
-  function trigger_scenario_update() {
+  function compute_projection_and_emission() {
     if (scenario_tpm != null && Array.isArray(scenario_tpm) && scenario_tpm.length > 0) {
       projection = iterate_projection(baseline, scenario_tpm, n_iteration);
+      const cstock_data = (abacus_data.carbonstock && Array.isArray(abacus_data.carbonstock) && abacus_data.carbonstock.length > 0)
+        ? abacus_data.carbonstock.filter((d) => d.scenario_id == 0 || (scenario && d.scenario_id == scenario.id))
+        : (scenario && scenario.landcover ? scenario.landcover : []);
       emission = get_carbon_emission(
-        scenario.landcover,
+        cstock_data,
         projection,
         abacus_data.other_emission_factor,
         date_diff_year(abacus_data.project.date1, abacus_data.project.date2),
@@ -1029,6 +1107,13 @@ function show_lc_conversion(
       projection = structuredClone(b_projection);
       emission = baseline_projection.emission;
     }
+  }
+
+  /**
+   * Recomputes projection and emissions from updated scenario TPM and notifies Shiny.
+   */
+  function trigger_scenario_update() {
+    compute_projection_and_emission();
 
     if (editable && updateValue) updateValue(
       "update:js_to_df",
@@ -3060,6 +3145,10 @@ function render_lc_projection_area(
     const addt = period == 0 ? " [baseline]" : "";
   }
 
+  if (container) {
+    container._abacus_set_period = set_selection;
+  }
+
   // Dot markers hidden in actual data mode
 
   /**
@@ -3296,9 +3385,11 @@ function render_lc_projection_chart(
 
     get_iteration_year = (yr) => yr;
   } else {
-    const n_iteration = Array.isArray(abacus_data.project.n_iteration)
-      ? abacus_data.project.n_iteration[0]
-      : abacus_data.project.n_iteration;
+    const n_iteration = (scenario && scenario.n_iteration !== undefined && scenario.n_iteration !== null)
+      ? Number(scenario.n_iteration)
+      : (Array.isArray(abacus_data.project.n_iteration)
+          ? Number(abacus_data.project.n_iteration[0])
+          : Number(abacus_data.project.n_iteration || 4));
 
     let baseline;
     if (scenario && scenario.baseline_tpm && scenario.baseline_area && Array.isArray(scenario.baseline_tpm) && scenario.baseline_tpm.length > 0) {
