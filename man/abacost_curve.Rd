@@ -20,8 +20,8 @@ abacost_curve(
   color_theme = c("rainbow", "viridis", "turbo", "cool"),
   y_scale = c("logarithmic", "linear", "square-root"),
   legend_title = "Legend",
-  x_title = "Emission (Mg CO2-eq)",
-  y_title = "Abatement cost ($/Mg CO2-eq)",
+  x_title = "Emission (tCO2)",
+  y_title = "Abatement cost ($/tCO2)",
   font_size = NULL,
   axis_title_font_size = NULL,
   axis_tick_font_size = NULL,
@@ -57,8 +57,8 @@ abacostCurve(
   color_theme = c("rainbow", "viridis", "turbo", "cool"),
   y_scale = c("logarithmic", "linear", "square-root"),
   legend_title = "Legend",
-  x_title = "Emission (Mg CO2-eq)",
-  y_title = "Abatement cost ($/Mg CO2-eq)",
+  x_title = "Emission (tCO2)",
+  y_title = "Abatement cost ($/tCO2)",
   font_size = NULL,
   axis_title_font_size = NULL,
   axis_tick_font_size = NULL,
@@ -108,9 +108,9 @@ abacostCurve(
 
 \item{legend_title}{Title for the legend box. Default is \code{"Legend"}.}
 
-\item{x_title}{Title for the X-axis. Default is \code{"Emission (Mg CO2-eq)"}.}
+\item{x_title}{Title for the X-axis. Default is \code{"Emission (tCO2)"}.}
 
-\item{y_title}{Title for the Y-axis. Default is \code{"Abatement cost ($/Mg CO2-eq)"}.}
+\item{y_title}{Title for the Y-axis. Default is \code{"Abatement cost ($/tCO2)"}.}
 
 \item{font_size}{General/base font size for the widget (number in pixels or CSS string e.g. \code{"12px"}). Default is \code{NULL}.}
 

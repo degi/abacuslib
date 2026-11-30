@@ -450,7 +450,6 @@ function date_diff_year(d1, d2) {
  * Manages zone/period selection, view toggling (stacked bar vs matrix), dialog popups, and updates.
  * @param {string|HTMLElement} id_div - Target container selector or element.
  * @param {Object} baseline_projection - Baseline projection output.
- * @param {string} LIB_PATH - Path to icon and image assets.
  * @param {Function} updateValue - Shiny callback function for propagating updates.
  * @param {Object|null} [scenario=null] - Existing scenario configuration.
  * @param {number} [selected_iteration=1] - Active iteration index.
@@ -463,7 +462,6 @@ function date_diff_year(d1, d2) {
 function show_lc_conversion(
   id_div,
   baseline_projection,
-  LIB_PATH,
   updateValue,
   scenario = null,
   selected_iteration = 1,
@@ -941,15 +939,10 @@ function show_lc_conversion(
       scenario.landcover,
       get_period_label(edited_period_id),
       edited_period_id == 0,
-      LIB_PATH,
       add_row_tpm,
       update_lc_edit
     );
     dialog.node().showModal();
-    const b = lc_chart_div.node().getBoundingClientRect();
-    const bd = edit_tpm_div.node().getBoundingClientRect();
-    dialog.node().style.left = (b.width / 2 - bd.width / 2) + "px";
-    dialog.node().style.top = (b.top + 10) + "px";
     selectInput(lc2_id);
   }
 
@@ -2084,7 +2077,6 @@ function get_contrast_color(hex) {
  * @param {Array<Object>} landcovers - Land cover metadata definitions.
  * @param {string} [period=""] - Formatted period label.
  * @param {boolean} [disable=false] - If true, displays in read-only mode.
- * @param {string} LIB_PATH - Path to icon assets.
  * @param {Function} add_row_tpm - Callback to append a newly added destination category.
  * @param {Function} update_lc_edit - Callback to push modified transition records back to parent state.
  * @returns {Object} Interface object exposing select_input and cancel methods.
@@ -2097,7 +2089,6 @@ function edit_tpm(
   landcovers,
   period = "",
   disable = false,
-  LIB_PATH,
   add_row_tpm,
   update_lc_edit
 ) {
@@ -2123,7 +2114,7 @@ function edit_tpm(
   function get_landcover(lc_id) {
     var lc = landcovers.find((e) => e.lc_id == lc_id);
     if (typeof lc == "undefined") {
-      console.log("land cover unknown:" + lc_id);
+      console.warn("Unknown land cover id:", lc_id);
       return "";
     }
     return lc.label;
@@ -2213,7 +2204,6 @@ function edit_tpm(
   function find_edit(lc2_id) {
     let a = lc_edited.find((d) => d.lc2_id == lc2_id);
     if (typeof a == "undefined") {
-      console.log("find edit null:" + lc2_id);
       lc_edited.push(get_new_lc(lc2_id));
       a = lc_edited.find((d) => d.lc2_id == lc2_id);
     }

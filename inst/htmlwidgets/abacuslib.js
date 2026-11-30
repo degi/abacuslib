@@ -4,55 +4,44 @@ HTMLWidgets.widget({
   type: "output",
 
   factory: function (el, width, height) {
-    // TODO: define shared variables for this instance
-    const IMAGE_LIB_LOCAL = "lib/d3-7.8.5/images/";
-    const IMAGE_LIB_WEB =
-      "https://raw.githubusercontent.com/degi/abacuslib/main/inst/htmlwidgets/lib/images/";
+    const elementId = el.id;
+    const chart_id = `${elementId}_luchart`;
 
-    //API variables
-    var elementId = el.id;
-    var container = document.getElementById(elementId);
-    var initialized = false;
-    let LIB_PATH;
-    const chart_id = "luchart";
     return {
       renderValue: function (params) {
-        // console.log("params")
-        // console.log(params.selected_iteration)
-        if (HTMLWidgets.shinyMode) {
-          LIB_PATH = IMAGE_LIB_WEB;
-        } else {
-          LIB_PATH = IMAGE_LIB_LOCAL;
-        }
-
         const abacus_data = params.data;
         if (abacus_data.version == 2) {
-          abacus_data.project.date1 = parseDate(abacus_data.project.date1[0]);
-          abacus_data.project.date2 = parseDate(abacus_data.project.date2[0]);
+          const date1 = Array.isArray(abacus_data.project.date1)
+            ? abacus_data.project.date1[0]
+            : abacus_data.project.date1;
+          const date2 = Array.isArray(abacus_data.project.date2)
+            ? abacus_data.project.date2[0]
+            : abacus_data.project.date2;
+          abacus_data.project.date1 = parseDate(date1);
+          abacus_data.project.date2 = parseDate(date2);
         }
 
+        const n_iteration = Array.isArray(abacus_data.project.n_iteration)
+          ? abacus_data.project.n_iteration[0]
+          : abacus_data.project.n_iteration;
         const baseline_projection = get_baseline_projection(
           abacus_data,
-          abacus_data.project.n_iteration[0]
+          n_iteration || 4
         );
         this.updateValue(
           "baseline:js_to_df",
           JSON.stringify(baseline_projection)
         );
-        let chart = document.createElement("div");
+
+        el.innerHTML = "";
+        const chart = document.createElement("div");
         chart.id = chart_id;
         el.appendChild(chart);
-        // let sc = null;
-        // if (params.scenario.tpm) {
-        //   sc = params.scenario;
-        // }
-        // console.log(params.scenario);
+
         show_lc_conversion(
           chart_id,
           baseline_projection,
-          LIB_PATH,
           this.updateValue,
-          // sc,
           params.scenario,
           params.selected_iteration,
           params.selected_zone,
@@ -61,7 +50,7 @@ HTMLWidgets.widget({
       },
 
       resize: function (width, height) {
-        // TODO: code to re-render the widget with a new size
+        // The child SVG handles responsive sizing.
       },
 
       updateValue: function (type, data) {

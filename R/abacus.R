@@ -60,6 +60,7 @@ var_element <- function(dlist, linestr) {
 
 read.abacus <- function(filepath) {
   con <- file(filepath, "r")
+  on.exit(close(con), add = TRUE)
   plist <- list(project_list = list())
   plist$version <- 1
   dlist <- list()
@@ -213,7 +214,6 @@ read.abacus <- function(filepath) {
   names(dlist$carbonstock)[names(dlist$carbonstock) == "area"] <-
     "c"
   plist$project_list = append(plist$project_list, list(dlist))
-  close(con)
   if (is.null(plist$general$file_version)) {
     return(NULL)
   } else if (plist$general$file_version != "1.2.0") {
@@ -294,15 +294,61 @@ as.matrix.abacus <-
            iteration = 0,
            scenario_id = 0,
            ...) {
-    p <- x$project_list[[project_id]]
+    p <- if (is.null(x$project_list)) {
+      x
+    } else {
+      x$project_list[[project_id]]
+    }
     lcc <- p$landcover_change
-    lcz <- lcc[lcc$zone_id == zone_id, c("lc1_id", "lc2_id", "area")]
-     if (nrow(lcz) == 0) {
-       return(matrix(NA_real_, 0, 0))
-     }
+    if (!is.data.frame(lcc)) {
+      stop("The selected project does not contain landcover_change data.", call. = FALSE)
+    }
+    required_columns <- c("zone_id", "lc1_id", "lc2_id", "area")
+    missing_columns <- setdiff(required_columns, names(lcc))
+    if (length(missing_columns) > 0) {
+      stop(
+        "landcover_change is missing required columns: ",
+        paste(missing_columns, collapse = ", "),
+        call. = FALSE
+      )
+    }
+
+    selectors <- list(
+      zone_id = zone_id,
+      iteration_id = iteration,
+      scenario_id = scenario_id
+    )
+    invalid_selectors <- vapply(
+      selectors,
+      function(value) length(value) != 1L || is.na(value),
+      logical(1)
+    )
+    if (any(invalid_selectors)) {
+      stop("zone_id, iteration, and scenario_id must be non-missing scalar values.", call. = FALSE)
+    }
+
+    keep <- lcc$zone_id == zone_id
+    for (column in c("iteration_id", "scenario_id")) {
+      selector <- selectors[[column]]
+      if (column %in% names(lcc)) {
+        keep <- keep & lcc[[column]] == selector
+      } else if (!isTRUE(suppressWarnings(as.numeric(selector)) == 0)) {
+        keep[] <- FALSE
+      }
+    }
+    keep[is.na(keep)] <- FALSE
+    lcz <- lcc[keep, required_columns[-1], drop = FALSE]
+    if (nrow(lcz) == 0) {
+      return(matrix(numeric(), nrow = 0, ncol = 0))
+    }
+
     m <- tidyr::pivot_wider(lcz, names_from = "lc2_id", values_from = "area", values_fn = mean, values_fill = NA_real_)
     m <- as.data.frame(m)
-    return(as.matrix(m, dimnames = list(m[, 1], names(m)[-1])))
+    row_names <- as.character(m$lc1_id)
+    m$lc1_id <- NULL
+    result <- as.matrix(m)
+    rownames(result) <- row_names
+    result
   }
 
 

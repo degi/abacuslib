@@ -1,0 +1,5 @@
+label,legend,x,y
+Example measure A,Group A,1000,10
+Example measure B,Group A,750,25
+Example measure C,Group B,500,40
+Example measure D,Group B,250,65

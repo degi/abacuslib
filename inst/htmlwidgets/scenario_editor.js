@@ -15,15 +15,7 @@ HTMLWidgets.widget({
    * @returns {Object} Widget instance with renderValue, resize, and updateValue methods.
    */
   factory: function (el, width, height) {
-    const IMAGE_LIB_LOCAL = "lib/d3-7.8.5/images/";
-    const IMAGE_LIB_WEB =
-      "https://raw.githubusercontent.com/degi/abacuslib/main/inst/htmlwidgets/lib/images/";
-
-    // API variables
-    var elementId = el.id;
-    var container = document.getElementById(elementId);
-    var initialized = false;
-    let LIB_PATH;
+     const elementId = el.id;
     const chart_id = elementId ? elementId + "_luchart" : "luchart";
 
     return {
@@ -33,12 +25,6 @@ HTMLWidgets.widget({
        */
       renderValue: function (params) {
         try {
-          if (HTMLWidgets.shinyMode) {
-            LIB_PATH = IMAGE_LIB_WEB;
-          } else {
-            LIB_PATH = IMAGE_LIB_LOCAL;
-          }
-
           const is_editable =
             typeof params.editable !== "undefined"
               ? Boolean(params.editable)
@@ -108,7 +94,6 @@ HTMLWidgets.widget({
           show_lc_conversion(
             chart,
             baseline_projection,
-            LIB_PATH,
             this.updateValue,
             params.scenario,
             params.selected_iteration,
@@ -164,7 +149,6 @@ HTMLWidgets.widget({
           }
         } catch (error) {
           console.error("scenario_editor renderValue error:", error);
-          console.error(error.stack);
         }
       },
 

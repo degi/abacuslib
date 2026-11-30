@@ -3,20 +3,23 @@
 \name{curve-shiny}
 \alias{curve-shiny}
 \alias{legacy_abacost_curve_output}
+\alias{render_legacy_abacost_curve}
 \title{Shiny bindings for legacy curve}
 \usage{
 legacy_abacost_curve_output(outputId, width = "100\%", height = "400px")
+
+render_legacy_abacost_curve(expr, env = parent.frame(), quoted = FALSE)
 }
 \arguments{
-\item{outputId}{output variable to read from}
+\item{outputId}{Shiny output variable name.}
 
-\item{width, height}{CSS units}
+\item{width, height}{Widget dimensions in CSS units or pixels.}
 
-\item{expr}{Expression}
+\item{expr}{An expression that generates a legacy curve widget.}
 
-\item{env}{Environment}
+\item{env}{Environment in which to evaluate \code{expr}.}
 
-\item{quoted}{Quoted expression}
+\item{quoted}{Whether \code{expr} is already quoted.}
 }
 \description{
 Shiny bindings for legacy curve

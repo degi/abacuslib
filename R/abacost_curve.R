@@ -134,9 +134,24 @@ abacost_curve <- function(data,
   }
 
   norm_fs <- function(val) {
-    if (is.null(val) || length(val) == 0 || is.na(val) || !nzchar(as.character(val))) return(NULL)
-    if (is.numeric(val)) return(paste0(val, "px"))
-    as.character(val)
+    if (is.null(val) || length(val) == 0) {
+      return(NULL)
+    }
+    if (length(val) != 1L) {
+      stop("Font-size options must be single values.", call. = FALSE)
+    }
+    if (is.na(val)) {
+      return(NULL)
+    }
+
+    value <- as.character(val)
+    if (!nzchar(value)) {
+      return(NULL)
+    }
+    if (is.numeric(val)) {
+      return(paste0(value, "px"))
+    }
+    value
   }
 
   # Resolve base and per-element font sizes for the browser renderer.

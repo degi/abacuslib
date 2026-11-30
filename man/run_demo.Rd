@@ -2,7 +2,7 @@
 % Please edit documentation in R/demo.R
 \name{run_demo}
 \alias{run_demo}
-\title{Run the bundled REDD Abacus demo Shiny application}
+\title{Run the abacuslib scenario editor demo}
 \usage{
 run_demo(display.mode = "normal", port = NULL, launch.browser = TRUE)
 }
@@ -19,8 +19,8 @@ Default TRUE.}
 Starts a Shiny app (invisibly).
 }
 \description{
-Launches a simple Shiny app that demonstrates the \code{scenario_editor}
-widget using the sample data bundled in \code{inst/extdata/abacus_params_sc1.zip}.
+Launches a small Shiny app that demonstrates the \code{scenario_editor}
+widget with illustrative data generated in memory.
 }
 \examples{
 if (interactive()) {

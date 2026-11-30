@@ -22,5 +22,7 @@ Suggests:
     reactable,
     sf,
     yaml,
-    plotly
+    plotly,
+    testthat
+Config/testthat/edition: 3
 RoxygenNote: 7.3.3

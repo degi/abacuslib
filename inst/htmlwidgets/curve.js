@@ -15,16 +15,8 @@ HTMLWidgets.widget({
    * @returns {Object} Widget instance with renderValue, resize, and updateValue methods.
    */
   factory: function (el, width, height) {
-    const IMAGE_LIB_LOCAL = "lib/d3-7.8.5/images/";
-    const IMAGE_LIB_WEB =
-      "https://raw.githubusercontent.com/degi/abacuslib/main/inst/htmlwidgets/lib/images/";
-
-    // API variables
-    var elementId = el.id;
-    var container = document.getElementById(elementId);
-    var initialized = false;
-    let LIB_PATH;
-    const chart_id = "ac_curve";
+     const elementId = el.id;
+     const chart_id = `${elementId}_ac_curve`;
 
     return {
       /**
@@ -32,22 +24,25 @@ HTMLWidgets.widget({
        * @param {Object} params - Widget parameters passed from R.
        */
       renderValue: function (params) {
-        if (HTMLWidgets.shinyMode) {
-          LIB_PATH = IMAGE_LIB_WEB;
-        } else {
-          LIB_PATH = IMAGE_LIB_LOCAL;
-        }
-
         const abacus_data = params.data;
         if (abacus_data.version == 2) {
-          abacus_data.project.date1 = parseDate(abacus_data.project.date1[0]);
-          abacus_data.project.date2 = parseDate(abacus_data.project.date2[0]);
+          const date1 = Array.isArray(abacus_data.project.date1)
+            ? abacus_data.project.date1[0]
+            : abacus_data.project.date1;
+          const date2 = Array.isArray(abacus_data.project.date2)
+            ? abacus_data.project.date2[0]
+            : abacus_data.project.date2;
+          abacus_data.project.date1 = parseDate(date1);
+          abacus_data.project.date2 = parseDate(date2);
         }
 
+        const n_iteration = Array.isArray(abacus_data.project.n_iteration)
+          ? abacus_data.project.n_iteration[0]
+          : abacus_data.project.n_iteration;
         // Calculate baseline projection from abacus data
         const baseline_projection = get_baseline_projection(
           abacus_data,
-          abacus_data.project.n_iteration[0]
+          n_iteration || 4
         );
 
         // Send serialized baseline projection back to Shiny
@@ -56,7 +51,8 @@ HTMLWidgets.widget({
           JSON.stringify(baseline_projection)
         );
 
-        let chart = document.createElement("div");
+        el.innerHTML = "";
+        const chart = document.createElement("div");
         chart.id = chart_id;
         el.appendChild(chart);
 
@@ -64,7 +60,6 @@ HTMLWidgets.widget({
         show_lc_conversion(
           chart_id,
           baseline_projection,
-          LIB_PATH,
           this.updateValue,
           params.scenario,
           params.selected_iteration,
@@ -79,7 +74,7 @@ HTMLWidgets.widget({
        * @param {number} height - New container height.
        */
       resize: function (width, height) {
-        // Resizing handled by child SVG elements
+        // The child SVG handles responsive sizing.
       },
 
       /**

@@ -12,6 +12,17 @@ legacy_abacost_curve(
   elementId = NULL
 )
 }
+\arguments{
+\item{data}{Data passed to the legacy curve widget.}
+
+\item{setting}{Optional display settings for the legacy widget.}
+
+\item{width}{Widget width in CSS units or pixels.}
+
+\item{height}{Widget height in CSS units or pixels.}
+
+\item{elementId}{Optional HTML element ID.}
+}
 \description{
 Marginal abatement cost curve (legacy prototype)
 }

@@ -56,8 +56,11 @@ select {
 }
 
 dialog {
-  position: absolute;
-  margin: auto;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
   border: 1px solid black;
   border-radius: 5px;
   text-align: center;
