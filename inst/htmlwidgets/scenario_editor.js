@@ -168,7 +168,7 @@ HTMLWidgets.widget({
        */
       updateValue: function (type, data) {
         if (HTMLWidgets.shinyMode) {
-          Shiny.setInputValue(elementId + "_" + type, data);
+          Shiny.setInputValue(elementId + "_" + type, data, { priority: "event" });
         }
       },
     };

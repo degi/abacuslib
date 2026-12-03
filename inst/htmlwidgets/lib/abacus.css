@@ -662,8 +662,16 @@ dialog {
 .lc-matrix-hovered {
   outline: 2px solid #404040;
   outline-offset: -2px;
+}
+
+.lc-matrix-cell.lc-matrix-hovered {
   z-index: 1;
   position: relative;
+}
+
+.lc-matrix-row-header.lc-matrix-hovered {
+  position: sticky;
+  z-index: 4;
 }
 
 .lc-matrix-total-header {
@@ -723,7 +731,7 @@ dialog {
 .lc-matrix-popup::before {
   content: "";
   position: absolute;
-  top: 16px;
+  top: calc(var(--lc-popup-arrow-top, 16px) - 1px);
   left: -8px;
   width: 0;
   height: 0;
@@ -735,7 +743,7 @@ dialog {
 .lc-matrix-popup::after {
   content: "";
   position: absolute;
-  top: 17px;
+  top: var(--lc-popup-arrow-top, 17px);
   left: -7px;
   width: 0;
   height: 0;

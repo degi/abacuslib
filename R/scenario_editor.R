@@ -43,7 +43,7 @@ scenario_editor <- function(data,
     initial_view_mode = initial_view_mode
   )
   attr(x, "TOJSON_FUNC") <- function(val) {
-    jsonlite::toJSON(val, force = TRUE, auto_unbox = TRUE)
+    jsonlite::toJSON(val, force = TRUE, auto_unbox = TRUE, digits = NA)
   }
   # create widget
   htmlwidgets::createWidget(

@@ -121,6 +121,15 @@ abacost_curve <- function(data,
     y = as.numeric(data[[y]]),
     stringsAsFactors = FALSE
   )
+  if ("flux_source" %in% names(data)) {
+    clean_df$flux_source <- as.character(data[["flux_source"]])
+  }
+  if ("x_carbon" %in% names(data)) {
+    clean_df$x_carbon <- as.numeric(data[["x_carbon"]])
+  }
+  if ("x_flux" %in% names(data)) {
+    clean_df$x_flux <- as.numeric(data[["x_flux"]])
+  }
 
   valid_rows <- !is.na(clean_df$x) & !is.na(clean_df$y) & clean_df$x != 0
   if (!all(valid_rows)) {

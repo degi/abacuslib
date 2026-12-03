@@ -324,12 +324,15 @@ function get_carbon_emission(
     return typeof val_def !== "undefined" ? val_def : 0;
   }
 
-  // Pre-index other factors for fast O(1) lookup
+  // Pre-index other factors for fast O(1) lookup, summing across multiple sources per (lc_id, zone_id)
   const other_map = new Map();
   if (Array.isArray(other_factor)) {
     for (let k = 0; k < other_factor.length; k++) {
       const d = other_factor[k];
-      other_map.set(d.lc_id + "_" + (d.zone_id || 0), d.efactor * period);
+      const ef = Number(d.efactor);
+      if (!Number.isFinite(ef)) continue;
+      const key = d.lc_id + "_" + (d.zone_id || 0);
+      other_map.set(key, (other_map.get(key) || 0) + ef * period);
     }
   }
 
@@ -647,8 +650,12 @@ function show_lc_conversion(
   if (scenario && scenario.tpm && Array.isArray(scenario.tpm) && scenario.tpm.length > 0) {
     scenario_tpm = scenario.tpm;
     baseline = {
-      tpm: scenario.baseline_tpm ? structuredClone(scenario.baseline_tpm) : structuredClone(baseline_projection.baseline.tpm),
-      area: scenario.baseline_area ? structuredClone(scenario.baseline_area) : structuredClone(baseline_projection.baseline.area)
+      tpm: (Array.isArray(scenario.baseline_tpm) && scenario.baseline_tpm.length > 0)
+        ? structuredClone(scenario.baseline_tpm)
+        : structuredClone(baseline_projection.baseline.tpm),
+      area: (Array.isArray(scenario.baseline_area) && scenario.baseline_area.length > 0)
+        ? structuredClone(scenario.baseline_area)
+        : structuredClone(baseline_projection.baseline.area)
     };
     ensure_baseline_supports_scenario(baseline, scenario_tpm);
       } else {
@@ -1691,13 +1698,24 @@ function get_lc_matrix_view(div_id, lc_data, landcovers, click_function, edited_
    */
   function position_row_popup() {
     if (popup.style("display") === "none") return;
-    const thRect   = this.getBoundingClientRect();
-    const wrapRect = wrap.node().getBoundingClientRect();
-    const top  = thRect.top - wrapRect.top - 8;
-    const left = thRect.right - wrapRect.left + 10;
+    const thRect    = this.getBoundingClientRect();
+    const labelEl   = this.querySelector(".lc-matrix-header-label");
+    const labelRect = labelEl ? labelEl.getBoundingClientRect() : thRect;
+    const wrapRect  = wrap.node().getBoundingClientRect();
+    const popRect   = popup.node().getBoundingClientRect();
+    const rawTop    = labelRect.top - wrapRect.top + (labelRect.height - popRect.height) / 2;
+    const rawLeft   = thRect.right - wrapRect.left + 10;
+    const visBottom = Math.max(0, Math.min(wrapRect.bottom, window.innerHeight) - wrapRect.top);
+    const maxTop    = Math.max(0, visBottom - popRect.height - 4);
+    const popupTop  = Math.max(0, Math.min(rawTop, maxTop));
+    const popupLeft = Math.max(0, Math.min(rawLeft, Math.max(0, wrapRect.width - popRect.width - 4)));
+    const labelCenter = labelRect.top + labelRect.height / 2 - wrapRect.top;
+    const arrowTop = Math.max(8, Math.min(popRect.height - 15, labelCenter - popupTop));
+
     popup
-      .style("top", Math.max(0, top) + "px")
-      .style("left", left + "px");
+      .style("top", popupTop + "px")
+      .style("left", popupLeft + "px")
+      .style("--lc-popup-arrow-top", arrowTop + "px");
   }
 
   /**
@@ -2347,19 +2365,24 @@ function edit_tpm(
   }
 
   /**
-   * Resets all transition rows back to their baseline default values.
+   * Resets all transition rows back to their baseline default values and unlocks all rows.
    * @param {Event} e - Button click event.
    */
   function reset_todefault(e) {
-    lc_edit_default.forEach((d) => {
-      let o = lc_edited.find((f) => f.lc2_id === d.lc2_id);
-      o.area = d.area;
-      o.r = d.r;
-      const aInp = document.querySelector("#lc_inp_" + d.lc2_id);
-      const rInp = document.querySelector("#r_lc_inp_" + d.lc2_id);
-      if (aInp) aInp.value = f(d.area);
-      if (rInp) rInp.value = f2(d.r);
+    lc_edited.forEach((o) => {
+      const def = lc_edit_default.find((d) => d.lc2_id === o.lc2_id);
+      o.area = def ? def.area : 0;
+      o.r = def ? def.r : 0;
+      o.lock = false;
+      const aInp = document.querySelector("#lc_inp_" + o.lc2_id);
+      const rInp = document.querySelector("#r_lc_inp_" + o.lc2_id);
+      const cb = document.querySelector("#cb_lc_inp_" + o.lc2_id);
+      if (aInp) aInp.value = f(o.area);
+      if (rInp) rInp.value = f2(o.r);
+      if (cb) cb.checked = false;
+      set_input_bg(o.lc2_id, green_bg);
     });
+    update_lc_edit(lc_edited);
   }
 
   /**
@@ -2420,7 +2443,8 @@ function edit_tpm(
   function set_input_bg(id, c) {
     const a1 = document.querySelector("#" + "lc_inp_" + id);
     const a2 = document.querySelector("#" + "r_lc_inp_" + id);
-    const bColor = c === red_bg ? "#9E2A2B" : "#89adb7";
+    const isLockedBg = c === red_bg;
+    const bColor = isLockedBg ? "#9E2A2B" : "#89adb7";
     if (a1) {
       a1.style.backgroundColor = c;
       a1.style.borderColor = bColor;
@@ -2428,6 +2452,11 @@ function edit_tpm(
     if (a2) {
       a2.style.backgroundColor = c;
       a2.style.borderColor = bColor;
+    }
+    const inp = a1 || a2;
+    const rowEl = inp && typeof inp.closest === "function" ? inp.closest(".tpm_row") : null;
+    if (rowEl && rowEl.classList) {
+      rowEl.classList.toggle("tpm_row_edited", isLockedBg);
     }
   }
 
@@ -2443,13 +2472,41 @@ function edit_tpm(
   }
 
   /**
+   * Restores pre-focus area, rate, and lock state when an edit results in no value change.
+   * @param {{id: number, element: HTMLInputElement, edit: Object}} el - Input wrapper object.
+   * @param {{area: number, r: number, lock: boolean}} snap - Focus-time snapshot.
+   * @param {boolean} [formatActive=true] - Whether to format even if currently focused (true on blur).
+   */
+  function restore_focus_snapshot(el, snap, formatActive = true) {
+    el.edit.area = snap.area;
+    el.edit.r = snap.r;
+    el.edit.lock = snap.lock;
+    const cb = document.querySelector("#cb_lc_inp_" + el.id);
+    if (cb) cb.checked = snap.lock;
+    set_input_bg(el.id, snap.lock ? red_bg : green_bg);
+    update_unlocked_area();
+    const aInp = document.querySelector("#lc_inp_" + el.id);
+    const rInp = document.querySelector("#r_lc_inp_" + el.id);
+    if (aInp && (formatActive || document.activeElement !== aInp)) aInp.value = f(el.edit.area);
+    if (rInp && (formatActive || document.activeElement !== rInp)) rInp.value = f2(el.edit.r);
+    update_lc_edit(lc_edited);
+  }
+
+  /**
    * Selects all text when area input receives focus.
    * @param {FocusEvent} e - Focus event.
    */
   function focusValue(e) {
     const id = Number(e.target.id.replace("lc_inp_", ""));
     const el = get_input_element(id);
-    el.element.value = el.edit.area;
+    const rawVal = String(el.edit.area);
+    e.target._focusSnap = {
+      value: rawVal,
+      area: el.edit.area,
+      r: el.edit.r,
+      lock: Boolean(el.edit.lock)
+    };
+    el.element.value = rawVal;
     el.element.select();
   }
 
@@ -2460,7 +2517,21 @@ function edit_tpm(
   function blurValue(e) {
     const id = Number(e.target.id.replace("lc_inp_", ""));
     const el = get_input_element(id);
-    let v = el.element.value;
+    const snap = e.target._focusSnap;
+    e.target._focusSnap = null;
+    const raw = el.element.value.trim();
+    const aInp = document.querySelector("#lc_inp_" + id);
+    const rInp = document.querySelector("#r_lc_inp_" + id);
+    if (snap && (raw === "" || raw === snap.value)) {
+      if (el.edit.lock !== snap.lock || el.edit.area !== snap.area) {
+        restore_focus_snapshot(el, snap, true);
+      } else {
+        if (aInp) aInp.value = f(el.edit.area);
+        if (rInp) rInp.value = f2(el.edit.r);
+      }
+      return;
+    }
+    let v = raw;
     const fc = v.slice(0, 1);
     if (fc == "+" || fc == "-") {
       const def = lc_edit_default.find((e) => e.lc2_id === id) || { area: 0, r: 0 };
@@ -2484,9 +2555,17 @@ function edit_tpm(
         }
       }
     }
-    updateValue(el, Math.abs(Number(v)));
-    const aInp = document.querySelector("#lc_inp_" + id);
-    const rInp = document.querySelector("#r_lc_inp_" + id);
+    const nextVal = Math.abs(Number(v));
+    if (snap && !isNaN(nextVal) && nextVal === snap.area) {
+      if (el.edit.lock !== snap.lock || el.edit.area !== snap.area) {
+        restore_focus_snapshot(el, snap, true);
+      } else {
+        if (aInp) aInp.value = f(el.edit.area);
+        if (rInp) rInp.value = f2(el.edit.r);
+      }
+      return;
+    }
+    updateValue(el, nextVal);
     if (aInp) aInp.value = f(el.edit.area);
     if (rInp) rInp.value = f2(el.edit.r);
   }
@@ -2498,7 +2577,14 @@ function edit_tpm(
   function inputValue(e) {
     const id = Number(e.target.id.replace("lc_inp_", ""));
     const el = get_input_element(id);
+    const snap = e.target._focusSnap;
     let v = el.element.value.trim();
+    if (snap && v === snap.value) {
+      if (el.edit.lock !== snap.lock || el.edit.area !== snap.area) {
+        restore_focus_snapshot(el, snap, false);
+      }
+      return;
+    }
     const fc = v.slice(0, 1);
     if (fc == "+" || fc == "-") return;
     if (v.slice(-1) == "%") {
@@ -2529,7 +2615,14 @@ function edit_tpm(
     const id = Number(e.target.id.replace("r_lc_inp_", ""));
     const el = get_input_element(id);
     const pct = Math.round(el.edit.r * 10000) / 100;
-    e.target.value = pct.toString();
+    const rawVal = pct.toString();
+    e.target._focusSnap = {
+      value: rawVal,
+      area: el.edit.area,
+      r: el.edit.r,
+      lock: Boolean(el.edit.lock)
+    };
+    e.target.value = rawVal;
     e.target.select();
   }
 
@@ -2566,15 +2659,32 @@ function edit_tpm(
   function blurRate(e) {
     const id = Number(e.target.id.replace("r_lc_inp_", ""));
     const el = get_input_element(id);
+    const snap = e.target._focusSnap;
+    e.target._focusSnap = null;
+    const raw = e.target.value.trim();
+    const rawNoPct = raw.endsWith("%") ? raw.slice(0, -1).trim() : raw;
+    const aInp = document.querySelector("#lc_inp_" + id);
+    const rInp = document.querySelector("#r_lc_inp_" + id);
+    if (snap && (raw === "" || raw === snap.value || rawNoPct === snap.value)) {
+      if (el.edit.lock !== snap.lock || el.edit.area !== snap.area) {
+        restore_focus_snapshot(el, snap, true);
+      } else {
+        if (aInp) aInp.value = f(el.edit.area);
+        if (rInp) rInp.value = f2(el.edit.r);
+      }
+      return;
+    }
     const targetRate = parseRateInput(e.target.value, id);
     if (targetRate === null) {
-      e.target.value = f2(el.edit.r);
+      if (snap && (el.edit.lock !== snap.lock || el.edit.area !== snap.area)) {
+        restore_focus_snapshot(el, snap, true);
+      } else {
+        e.target.value = f2(el.edit.r);
+      }
       return;
     }
     const targetArea = Math.round(targetRate * sum_area);
     updateValue(el, targetArea);
-    const aInp = document.querySelector("#lc_inp_" + id);
-    const rInp = document.querySelector("#r_lc_inp_" + id);
     if (aInp) aInp.value = f(el.edit.area);
     if (rInp) rInp.value = f2(el.edit.r);
   }
@@ -2586,8 +2696,16 @@ function edit_tpm(
   function inputRate(e) {
     const id = Number(e.target.id.replace("r_lc_inp_", ""));
     const el = get_input_element(id);
+    const snap = e.target._focusSnap;
     let valStr = e.target.value.trim();
     if (valStr === "") return;
+    const valNoPct = valStr.endsWith("%") ? valStr.slice(0, -1).trim() : valStr;
+    if (snap && (valStr === snap.value || valNoPct === snap.value)) {
+      if (el.edit.lock !== snap.lock || el.edit.area !== snap.area) {
+        restore_focus_snapshot(el, snap, false);
+      }
+      return;
+    }
     const fc = valStr.slice(0, 1);
     if (fc === "+" || fc === "-") {
       let numStr = valStr.slice(1).replace("%", "").trim();

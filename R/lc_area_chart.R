@@ -32,7 +32,7 @@ lc_area_chart <- function(data,
     show_period_selection = show_period_selection
   )
   attr(x, "TOJSON_FUNC") <- function(val) {
-    jsonlite::toJSON(val, force = TRUE, auto_unbox = TRUE)
+    jsonlite::toJSON(val, force = TRUE, auto_unbox = TRUE, digits = NA)
   }
   htmlwidgets::createWidget(
     name = "lc_area_chart",

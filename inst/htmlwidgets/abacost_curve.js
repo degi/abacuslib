@@ -221,6 +221,13 @@ HTMLWidgets.widget({
         });
       };
 
+      const escapeHtml = (str) => String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
       // 1. Data Transformation
       const positiveX = curveData.filter((d) => d.x > 0);
       const negativeX = curveData.filter((d) => d.x < 0);
@@ -865,20 +872,35 @@ HTMLWidgets.widget({
         if (hasZoneClasses && selectedBar.legend && selectedBar.legend !== 'All zones' && selectedBar.legend !== 'Active Land Covers') {
           description.push({ text: `${legendTitle}: ${selectedBar.legend}` });
         }
+        if (selectedBar.flux_source) {
+          description.push({ label: 'Flux source', value: selectedBar.flux_source });
+        }
         description.push(
-          { label: xAxisTitle, value: formatEmission(selectedBar.x) },
+          { label: xAxisTitle, value: formatEmission(selectedBar.x) }
+        );
+        if (selectedBar.flux_source && Number.isFinite(selectedBar.x_carbon) && Number.isFinite(selectedBar.x_flux)) {
+          description.push(
+            { label: 'Carbon stock', value: formatEmission(selectedBar.x_carbon), bullet: true },
+            { label: selectedBar.flux_source, value: formatEmission(selectedBar.x_flux), bullet: true }
+          );
+        }
+        description.push(
           { label: yAxisTitle, value: formatCost(selectedBar.y) }
         );
 
         const annotFontSize = parseFloat(fontSizes.annotation) || 12;
         const annotLineHeight = Math.max(16, Math.round(annotFontSize * 1.5));
+        const annotPadX = 10;
+        const annotBulletIndent = Math.round(annotFontSize * 0.8);
         const textMeasure = document.createElement('canvas').getContext('2d');
         textMeasure.font = `${annotFontSize}px system-ui`;
-        const measurementText = description.map(entry => {
-          if (entry.label) return `${entry.label}: ${entry.value}`;
-          return entry.text;
-        });
-        const textWidth = Math.max(...measurementText.map(text => textMeasure.measureText(text).width));
+        const entryWidth = (entry) => {
+          const text = entry.label
+            ? `${entry.bullet ? '\u2022 ' : ''}${entry.label}: ${entry.value}`
+            : entry.text;
+          return textMeasure.measureText(text).width + (entry.bullet ? annotBulletIndent : 0);
+        };
+        const textWidth = Math.max(...description.map(entryWidth));
         const balloonWidth = Math.ceil(textWidth + annotFontSize * 1.6);
         const balloonHeight = description.length * annotLineHeight + Math.round(annotFontSize * 1.2);
         const balloonX = Math.max(margin.left, Math.min(chartWidth - margin.right - balloonWidth, barX - balloonWidth / 2));
@@ -949,7 +971,7 @@ HTMLWidgets.widget({
         annotation.selectAll('text')
           .data(description)
           .join('text')
-          .attr('x', balloonX + 10)
+          .attr('x', entry => balloonX + annotPadX + (entry && entry.bullet ? annotBulletIndent : 0))
           .attr('y', (_, index) => balloonY + Math.round(annotFontSize * 1.2) + index * annotLineHeight)
           .style('font-size', `${annotFontSize}px`)
           .attr('fill', '#111')
@@ -957,7 +979,8 @@ HTMLWidgets.widget({
             const node = d3.select(this);
             node.selectAll('*').remove();
             if (entry && Object.prototype.hasOwnProperty.call(entry, 'label')) {
-              node.append('tspan').text(`${entry.label}: `).attr('font-weight', '400');
+              const prefix = entry.bullet ? '\u2022 ' : '';
+              node.append('tspan').text(`${prefix}${entry.label}: `).attr('font-weight', '400');
               node.append('tspan').text(entry.value).attr('font-weight', '700');
             } else {
               node.text(entry.text);
@@ -1093,14 +1116,24 @@ HTMLWidgets.widget({
             const parsedTipSize = parseFloat(fontSizes.tooltip) || 12;
             const tipTitleSize = Math.round(parsedTipSize * 1.1);
             const popupLines = [
-              `<div style="font-weight: 700; font-size: ${tipTitleSize}px; margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.25); padding-bottom: 2px;">${d.label}</div>`
+              `<div style="font-weight: 700; font-size: ${tipTitleSize}px; margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.25); padding-bottom: 2px;">${escapeHtml(d.label)}</div>`
             ];
             if (hasZoneClasses && d.legend && d.legend !== 'All zones' && d.legend !== 'Active Land Covers') {
-              popupLines.push(`<div>${legendTitle}: <b>${d.legend}</b></div>`);
+              popupLines.push(`<div>${escapeHtml(legendTitle)}: <b>${escapeHtml(d.legend)}</b></div>`);
+            }
+            if (d.flux_source) {
+              popupLines.push(`<div>Flux source: <b>${escapeHtml(d.flux_source)}</b></div>`);
             }
             popupLines.push(
-              `<div>${xAxisTitle}: <b>${formatEmission(d.x)}</b></div>`,
-              `<div>${yAxisTitle}: <b>${formatCost(d.y)}</b></div>`
+              `<div>${escapeHtml(xAxisTitle)}: <b>${formatEmission(d.x)}</b></div>`
+            );
+            if (d.flux_source && Number.isFinite(d.x_carbon) && Number.isFinite(d.x_flux)) {
+              popupLines.push(
+                `<div style="font-size: 0.92em; opacity: 0.9;">Carbon: <b>${formatEmission(d.x_carbon)}</b> · ${escapeHtml(d.flux_source)}: <b>${formatEmission(d.x_flux)}</b></div>`
+              );
+            }
+            popupLines.push(
+              `<div>${escapeHtml(yAxisTitle)}: <b>${formatCost(d.y)}</b></div>`
             );
             tooltip
               .style('display', 'block')
@@ -1204,7 +1237,10 @@ HTMLWidgets.widget({
           label: d.label !== undefined ? String(d.label) : '',
           legend: d.legend !== undefined ? String(d.legend) : '',
           x: Number(d.x),
-          y: Number(d.y)
+          y: Number(d.y),
+          flux_source: (d.flux_source !== undefined && d.flux_source !== null) ? String(d.flux_source) : '',
+          x_carbon: (d.x_carbon !== undefined && d.x_carbon !== null && Number.isFinite(Number(d.x_carbon))) ? Number(d.x_carbon) : null,
+          x_flux: (d.x_flux !== undefined && d.x_flux !== null && Number.isFinite(Number(d.x_flux))) ? Number(d.x_flux) : null
         }));
 
         currentOptions = Object.assign({
